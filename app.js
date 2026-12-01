@@ -1,6 +1,10 @@
 import {
   isSupabaseConfigured,
   obtenerItemsDonados,
+  obtenerPuntosRecepcion,
+  textoPunto,
+  enlaceWhatsApp,
+  TEXTO_RECEPCION_PRESENCIAL,
   agregarItemDonado,
   crearSolicitudAnonima,
   obtenerColectasDelegados,
@@ -11,6 +15,43 @@ import {
 
 let estadoFiltro = 'todos';
 let cacheItems = [];
+let cachePuntos = [];
+
+function puntoPorId(id) {
+  return cachePuntos.find((p) => Number(p.id) === Number(id)) || cachePuntos[0];
+}
+
+function etiquetaPunto(punto) {
+  const esPrincipal = !cachePuntos.length || punto === cachePuntos[0];
+  return textoPunto(punto, esPrincipal);
+}
+
+// Caja con el aviso de recepción presencial (adulto responsable + punto).
+function htmlRecepcion(punto) {
+  return `
+    <strong>📍 ${escaparHtml(TEXTO_RECEPCION_PRESENCIAL)}</strong><br/>
+    ${escaparHtml(etiquetaPunto(punto))}
+  `;
+}
+
+function pintarRecepcion() {
+  const punto = cachePuntos[0];
+  ['recepcionCatalogo', 'recepcionPedir', 'recepcionDonar'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = htmlRecepcion(punto);
+  });
+}
+
+function mostrarConfirmacion({ titulo, mensaje, punto }) {
+  document.getElementById('confTitulo').textContent = titulo;
+  document.getElementById('confMensaje').textContent = mensaje;
+  document.getElementById('confRecepcion').innerHTML = htmlRecepcion(punto);
+  const wa = document.getElementById('confWhatsapp');
+  const enlace = enlaceWhatsApp(punto);
+  wa.style.display = enlace ? 'flex' : 'none';
+  if (enlace) wa.href = enlace;
+  document.getElementById('modalConfirmacion').classList.add('open');
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
   registrarServiceWorker();
@@ -103,6 +144,7 @@ function renderizarCatalogo() {
       const badgeClass = esUniforme ? 'badge-uniforme' : 'badge-utiles';
       const badgeTexto = esUniforme ? '👕 Uniforme' : '✏️ Útiles';
       const sinStock = Number(item.stock) <= 0;
+      const limite = Math.max(1, Number(item.limite_por_persona) || 1);
 
       return `
         <article class="card">
@@ -118,7 +160,7 @@ function renderizarCatalogo() {
           </div>
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem;">
             <span style="font-size: 0.82rem; font-weight: 600; color: ${sinStock ? '#999' : 'var(--verde)'};">
-              ${sinStock ? 'Sin stock momentáneo' : `Disponibles: ${item.stock}`}
+              ${sinStock ? 'Agotado' : `Disponibles: ${item.stock} u. (Máx. ${limite} por persona)`}
             </span>
             <button
               class="btn btn-accent btn-sm btn-lo-necesito"
@@ -338,6 +380,7 @@ function configurarModalesYFormularios() {
   });
 
   document.getElementById('btnAbrirDonar')?.addEventListener('click', () => {
+    actualizarWhatsappDonar();
     modalDonar.classList.add('open');
   });
 
@@ -353,7 +396,8 @@ function configurarModalesYFormularios() {
     const usuario_interno = document.getElementById('modalUsuario').value;
     const curso = document.getElementById('modalCurso').value;
 
-    await crearSolicitudAnonima({
+    const item = cacheItems.find((i) => Number(i.id) === Number(item_id));
+    const resultado = await crearSolicitudAnonima({
       item_id,
       item_nombre,
       tipo: 'catalogo',
@@ -361,9 +405,20 @@ function configurarModalesYFormularios() {
       curso
     });
 
+    if (!resultado.ok) {
+      modalNecesito.classList.remove('open');
+      avisarProblemaPedido(resultado.motivo);
+      await recargarTodo();
+      return;
+    }
+
     e.target.reset();
     modalNecesito.classList.remove('open');
-    mostrarToast('🔒 Solicitud anónima registrada. Nadie verá tu nombre.');
+    mostrarConfirmacion({
+      titulo: '🔒 Solicitud anónima registrada',
+      mensaje: 'Nadie verá tu nombre. Retiralo de forma presencial en el punto indicado.',
+      punto: puntoPorId(item && item.punto_recepcion_id)
+    });
     await recargarTodo();
   });
 
@@ -383,7 +438,10 @@ function configurarModalesYFormularios() {
     const usuario_interno = document.getElementById('pedidoUsuario').value;
     const curso = document.getElementById('pedidoCurso').value;
 
-    await crearSolicitudAnonima({
+    const itemElegido = esLibre
+      ? null
+      : cacheItems.find((i) => Number(i.id) === Number(item_id));
+    const resultado = await crearSolicitudAnonima({
       item_id,
       item_nombre,
       tipo: esLibre ? 'pedido_libre' : 'catalogo',
@@ -391,27 +449,57 @@ function configurarModalesYFormularios() {
       curso
     });
 
+    if (!resultado.ok) {
+      avisarProblemaPedido(resultado.motivo);
+      await recargarTodo();
+      return;
+    }
+
     e.target.reset();
     document.getElementById('grupoDetalleLibre').style.display = 'none';
-    mostrarToast('🔒 Pedido guardado en forma 100% anónima para gestión interna.');
+    mostrarConfirmacion({
+      titulo: '🔒 Pedido anónimo registrado',
+      mensaje: 'Tu pedido quedó guardado de forma anónima. Retiralo de forma presencial en el punto indicado.',
+      punto: puntoPorId(itemElegido && itemElegido.punto_recepcion_id)
+    });
     await recargarTodo();
   });
 
   // Formulario para sumar donación anónima
   document.getElementById('formDonarItem')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    await agregarItemDonado({
-      categoria: document.getElementById('donarCategoria').value,
-      nombre: document.getElementById('donarNombre').value,
-      talle_detalle: document.getElementById('donarDetalle').value,
-      stock: document.getElementById('donarStock').value
-    });
+    const botonEnviar = e.target.querySelector('button[type="submit"]');
+    botonEnviar.disabled = true;
+    const punto = puntoPorId(document.getElementById('donarPunto').value);
+    try {
+      await agregarItemDonado({
+        categoria: document.getElementById('donarCategoria').value,
+        nombre: document.getElementById('donarNombre').value,
+        talle_detalle: document.getElementById('donarDetalle').value,
+        stock: document.getElementById('donarStock').value,
+        limite_por_persona: document.getElementById('donarLimite').value,
+        punto_recepcion_id: punto ? punto.id : null
+      });
+    } finally {
+      botonEnviar.disabled = false;
+    }
 
     e.target.reset();
     modalDonar.classList.remove('open');
-    mostrarToast('🌱 ¡Gracias! Tu donación se sumó al catálogo de forma anónima.');
+    mostrarConfirmacion({
+      titulo: '🌱 ¡Gracias por donar!',
+      mensaje: `Tu donación fue registrada. Acercala de forma presencial al punto elegido (${punto.nombre} — ${punto.direccion}) para que un adulto responsable confirme su recepción y se publique en el catálogo.`,
+      punto
+    });
     await recargarTodo();
   });
+
+  document.getElementById('btnCerrarConfirmacion')?.addEventListener('click', () => {
+    document.getElementById('modalConfirmacion').classList.remove('open');
+  });
+
+  // El botón de WhatsApp del formulario sigue al punto elegido
+  document.getElementById('donarPunto')?.addEventListener('change', actualizarWhatsappDonar);
 
   // Formulario de nueva colecta de alimentos
   document.getElementById('formNuevaColecta')?.addEventListener('submit', async (e) => {
@@ -428,7 +516,40 @@ function configurarModalesYFormularios() {
   });
 }
 
+function avisarProblemaPedido(motivo) {
+  if (motivo === 'limite') {
+    mostrarToast('Ya alcanzaste el máximo de unidades de este artículo.');
+  } else if (motivo === 'no_disponible') {
+    mostrarToast('Este artículo ya no está disponible.');
+  } else {
+    mostrarToast('No se pudo registrar el pedido. Probá de nuevo.');
+  }
+}
+
+function poblarSelectPuntos() {
+  const select = document.getElementById('donarPunto');
+  if (!select) return;
+  const actual = select.value;
+  select.innerHTML = cachePuntos
+    .map((p) => `<option value="${p.id}">${escaparHtml(p.nombre)} — ${escaparHtml(p.direccion)}</option>`)
+    .join('');
+  if (actual) select.value = actual;
+  actualizarWhatsappDonar();
+}
+
+function actualizarWhatsappDonar() {
+  const select = document.getElementById('donarPunto');
+  const wa = document.getElementById('waDonar');
+  if (!select || !wa) return;
+  const enlace = enlaceWhatsApp(puntoPorId(select.value));
+  wa.style.display = enlace ? 'flex' : 'none';
+  if (enlace) wa.href = enlace;
+}
+
 async function recargarTodo() {
+  cachePuntos = await obtenerPuntosRecepcion();
+  pintarRecepcion();
+  poblarSelectPuntos();
   cacheItems = await obtenerItemsDonados();
   renderizarCatalogo();
   poblarSelectSolicitud();

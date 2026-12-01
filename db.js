@@ -1,5 +1,5 @@
 /**
- * db.js - Capa de datos para Eco-Trueque Escolar (Colegio N° 10)
+ * db.js - Capa de datos para DonAnónimo — Eco-Trueque Escolar (Colegio N° 10)
  * Soporta conexión directa a Supabase y modo local automático (localStorage)
  * para uso inmediato en el aula.
  *
@@ -45,12 +45,46 @@
  * PASO 2: ejecutar el archivo supabase-setup.sql (reglas de seguridad y
  * funciones registrar_solicitud y sumar_aporte).
  * PASO 3 (opcional): ejecutar supabase-ejemplos.sql (artículos de ejemplo).
+ * PASO 4: ejecutar sql-etapa-B.sql (puntos de recepción, estado pendiente/disponible,
+ *         límite por persona) y después sql-etapa-C.sql (roles y panel admin).
  * ============================================================================
  */
 
 // 1. REEMPLAZAR CON LAS CLAVES REALES DEL PROYECTO SUPABASE DEL COLEGIO N° 10
 export const SUPABASE_URL = 'https://dwysupklfwldrczgsraw.supabase.co';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR3eXN1cGtsZndsZHJjemdzcmF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0MzA4NTgsImV4cCI6MjExMDAwNjg1OH0.iLoB-7A1wA1JERqZ4QI5jjEe6s8F6ugvchAmvGFlnyk';
+
+// Dirección pública oficial de la app (se usa en los enlaces de "compartir").
+// Si el dominio todavía no está conectado en Vercel, poné acá la dirección de Vercel.
+export const SITIO_URL = 'https://donanonimo.com.ar';
+export const NOMBRE_APP = 'DonAnónimo — Eco-Trueque Escolar';
+
+// Punto de recepción por defecto (se usa si todavía no hay puntos en la base
+// o si no hay conexión). Una persona adulta responsable recibe y entrega.
+export const PUNTO_DEFECTO = {
+  id: null,
+  nombre: 'Colegio Provincial N° 10',
+  direccion: 'San Judas Tadeo y Santo Tomás y San Pedro',
+  whatsapp: ''
+};
+
+export const TEXTO_RECEPCION_PRESENCIAL =
+  'Recepción y entrega únicamente presencial a cargo de un adulto responsable.';
+
+export function textoPunto(punto, esPrincipal = true) {
+  const p = punto || PUNTO_DEFECTO;
+  return `${esPrincipal ? 'Punto Principal' : 'Punto de recepción'}: ${p.nombre} — Dirección: ${p.direccion}.`;
+}
+
+// Enlace directo de WhatsApp (https://wa.me/...) con el mensaje armado.
+// Devuelve '' si el punto no tiene número cargado.
+export function enlaceWhatsApp(punto) {
+  const numero = String((punto && punto.whatsapp) || '').replace(/\D/g, '');
+  if (!numero) return '';
+  const nombre = (punto && punto.nombre) || PUNTO_DEFECTO.nombre;
+  const texto = `Hola, quiero coordinar la entrega presencial de una donación en el ${nombre}`;
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+}
 
 const STORAGE_KEYS = {
   ITEMS: 'ecotrueque_items_v1',
@@ -186,51 +220,86 @@ async function supabaseFetch(table, options = {}) {
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined
   });
-  if (!res.ok) throw new Error(`Error Supabase (${res.status})`);
+  if (!res.ok) {
+    const detalle = await res.text().catch(() => '');
+    const err = new Error(`Error Supabase (${res.status})`);
+    err.status = res.status;
+    err.detalle = detalle;
+    throw err;
+  }
   const texto = await res.text();
   return texto ? JSON.parse(texto) : null;
 }
 
+// Puntos de recepción habilitados (adulto responsable). El primero es el principal.
+export async function obtenerPuntosRecepcion() {
+  if (isSupabaseConfigured()) {
+    try {
+      const puntos = await supabaseFetch('puntos_recepcion', {
+        query: '?select=*&habilitado=eq.true&order=id.asc'
+      });
+      if (Array.isArray(puntos) && puntos.length > 0) return puntos;
+    } catch (e) {
+      console.warn('Usando punto de recepción por defecto:', e.message);
+    }
+  }
+  return [PUNTO_DEFECTO];
+}
+
+// El catálogo público solo muestra artículos ya confirmados por un adulto
+// responsable (estado "disponible").
 export async function obtenerItemsDonados() {
   initLocalSeed();
   if (isSupabaseConfigured()) {
     try {
-      return await supabaseFetch('items_donados', { query: '?select=*&order=id.asc' });
+      return await supabaseFetch('items_donados', {
+        query: '?select=*&estado=eq.disponible&order=id.asc'
+      });
     } catch (e) {
       console.warn('Usando respaldo local para items_donados:', e.message);
     }
   }
-  return JSON.parse(localStorage.getItem(STORAGE_KEYS.ITEMS));
+  return JSON.parse(localStorage.getItem(STORAGE_KEYS.ITEMS)).filter(
+    (i) => (i.estado || 'disponible') === 'disponible'
+  );
 }
 
+// Una donación nueva entra SIEMPRE como "pendiente_recepcion": no aparece en el
+// catálogo hasta que un adulto responsable confirme que recibió el artículo.
 export async function agregarItemDonado(nuevoItem) {
   initLocalSeed();
+  const stock = Math.min(1000, Math.max(1, Number(nuevoItem.stock) || 1));
+  const limite = Math.min(stock, Math.min(50, Math.max(1, Number(nuevoItem.limite_por_persona) || 1)));
   const payload = {
     categoria: nuevoItem.categoria,
     nombre: nuevoItem.nombre.trim(),
     talle_detalle: nuevoItem.talle_detalle.trim(),
-    stock: Number(nuevoItem.stock) || 1,
+    stock,
     entregados: 0,
-    peso_unit_kg: nuevoItem.categoria === 'uniforme' ? 0.35 : 0.15
+    peso_unit_kg: nuevoItem.categoria === 'uniforme' ? 0.35 : 0.15,
+    estado: 'pendiente_recepcion',
+    punto_recepcion_id: nuevoItem.punto_recepcion_id ?? null,
+    limite_por_persona: limite
   };
 
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && payload.punto_recepcion_id != null) {
     try {
-      const [created] = await supabaseFetch('items_donados', {
+      // return=minimal: el artículo pendiente no es legible desde la app pública.
+      await supabaseFetch('items_donados', {
         method: 'POST',
+        prefer: 'return=minimal',
         body: payload
       });
-      return created;
+      return { ok: true, modo: 'nube' };
     } catch (e) {
       console.warn('Guardando donación en modo local:', e.message);
     }
   }
 
   const items = JSON.parse(localStorage.getItem(STORAGE_KEYS.ITEMS));
-  const itemConId = { ...payload, id: Date.now() };
-  items.unshift(itemConId);
+  items.unshift({ ...payload, id: Date.now() });
   localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
-  return itemConId;
+  return { ok: true, modo: 'local' };
 }
 
 /**
@@ -266,23 +335,37 @@ export async function crearSolicitudAnonima({ item_id, item_nombre, tipo, usuari
       });
       return { ok: true };
     } catch (e) {
+      // Errores de la regla de negocio: se avisa al usuario, NO se guarda en local.
+      const detalle = String(e.detalle || '');
+      if (detalle.includes('LIMITE_POR_PERSONA')) return { ok: false, motivo: 'limite' };
+      if (detalle.includes('ARTICULO_NO_DISPONIBLE')) return { ok: false, motivo: 'no_disponible' };
       console.warn('Guardando solicitud anónima en almacenamiento local:', e.message);
     }
   }
 
   // Modo local: actualizar stock e historial en este dispositivo
   const solicitudes = JSON.parse(localStorage.getItem(STORAGE_KEYS.SOLICITUDES));
+  const items = JSON.parse(localStorage.getItem(STORAGE_KEYS.ITEMS));
+  const idx = registro.item_id
+    ? items.findIndex((i) => Number(i.id) === registro.item_id)
+    : -1;
+
+  if (idx !== -1) {
+    const limite = Number(items[idx].limite_por_persona) || 1;
+    const yaPidio = solicitudes.filter(
+      (s) => Number(s.item_id) === registro.item_id && s.usuario_interno === registro.usuario_interno
+    ).length;
+    if (items[idx].stock <= 0) return { ok: false, motivo: 'no_disponible' };
+    if (yaPidio >= limite) return { ok: false, motivo: 'limite' };
+  }
+
   solicitudes.push({ ...registro, id: Date.now() });
   localStorage.setItem(STORAGE_KEYS.SOLICITUDES, JSON.stringify(solicitudes));
 
-  if (item_id) {
-    const items = JSON.parse(localStorage.getItem(STORAGE_KEYS.ITEMS));
-    const idx = items.findIndex((i) => Number(i.id) === Number(item_id));
-    if (idx !== -1 && items[idx].stock > 0) {
-      items[idx].stock -= 1;
-      items[idx].entregados = (items[idx].entregados || 0) + 1;
-      localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
-    }
+  if (idx !== -1) {
+    items[idx].stock -= 1;
+    items[idx].entregados = (items[idx].entregados || 0) + 1;
+    localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
   }
 
   return { ok: true };

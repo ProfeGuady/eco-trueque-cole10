@@ -4,8 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#2E7D32" />
-  <meta name="description" content="Eco-Trueque Escolar: sistema interno y 100% anónimo del Colegio N° 10." />
-  <title>Eco-Trueque Escolar | Colegio N° 10</title>
+  <meta name="description" content="DonAnónimo — Eco-Trueque Escolar: donaciones y pedidos 100% anónimos de uniformes y útiles del Colegio N° 10, con recepción y entrega presencial a cargo de un adulto responsable." />
+  <meta property="og:title" content="DonAnónimo — Eco-Trueque Escolar" />
+  <meta property="og:description" content="Doná o pedí uniformes y útiles de forma anónima. Recepción y entrega presencial a cargo de un adulto responsable." />
+  <meta property="og:url" content="https://donanonimo.com.ar" />
+  <meta property="og:type" content="website" />
+  <title>DonAnónimo — Eco-Trueque Escolar | Colegio N° 10</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -13,12 +17,15 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="./index.html" class="brand">
-        <span>🌱 Eco-Trueque</span>
+        <span>🌱 DonAnónimo</span>
         <span class="brand-badge">Colegio N° 10</span>
       </a>
-      <button id="btnInstallPwa" class="btn btn-accent btn-sm" style="display: none;">
-        📲 Instalar App
-      </button>
+      <div style="display:flex;gap:0.5rem;align-items:center;">
+        <button id="btnCompartir" class="btn btn-light btn-sm">📣 Compartir</button>
+        <button id="btnInstallPwa" class="btn btn-accent btn-sm" style="display: none;">
+          📲 Instalar App
+        </button>
+      </div>
     </div>
   </header>
 
@@ -26,7 +33,7 @@
     <!-- Hero Principal -->
     <section class="hero">
       <span class="hero-tag">🔒 100% Anónimo · Comunidad Educativa</span>
-      <h1>Eco-Trueque Escolar: ayudarnos entre todos, cuidando el planeta</h1>
+      <h1>DonAnónimo — Eco-Trueque Escolar: ayudarnos entre todos, cuidando el planeta</h1>
       <p>
         Red interna solidaria de uniformes, útiles escolares y alimentos del
         <strong>Colegio N° 10</strong>. Doná lo que ya no usás o pedí lo que
@@ -40,6 +47,15 @@
           🤝 Pedir de forma anónima
         </a>
       </div>
+    </section>
+
+    <!-- Aviso principal: recepción presencial -->
+    <section class="recepcion-box recepcion-portada" aria-label="Recepción presencial">
+      <strong>📍 Recepción y entrega únicamente presencial a cargo de un adulto responsable.</strong><br/>
+      Punto Principal: Colegio Provincial N° 10 — Dirección: San Judas Tadeo y Santo Tomás y San Pedro.<br/>
+      <span style="font-size:0.85rem;">
+        Las donaciones se publican en el catálogo cuando un adulto responsable confirma que las recibió.
+      </span>
     </section>
 
     <!-- Pilares del Sistema -->
@@ -119,6 +135,31 @@
       </div>
     </section>
   </main>
+
+  <p style="text-align:center;font-size:0.72rem;color:var(--texto-sec);margin:1.2rem 0 1.5rem;">
+    <a href="./admin.html" style="color:inherit;">Administración</a>
+  </p>
+
+  <script type="module">
+    import { SITIO_URL, NOMBRE_APP } from './db.js';
+
+    // Compartir: usa el menú del celular o copia el enlace oficial
+    document.getElementById('btnCompartir')?.addEventListener('click', async () => {
+      const datos = {
+        title: NOMBRE_APP,
+        text: `Mirá ${NOMBRE_APP}: donaciones y pedidos anónimos en el colegio.`,
+        url: SITIO_URL
+      };
+      try {
+        if (navigator.share) {
+          await navigator.share(datos);
+        } else {
+          await navigator.clipboard.writeText(SITIO_URL);
+          alert('Enlace copiado: ' + SITIO_URL);
+        }
+      } catch (e) { /* el usuario canceló */ }
+    });
+  </script>
 
   <script>
     // Registro del Service Worker (PWA)

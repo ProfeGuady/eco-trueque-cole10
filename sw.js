@@ -1,4 +1,4 @@
-const CACHE_NAME = 'eco-trueque-col10-v1';
+const CACHE_NAME = 'donanonimo-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -6,7 +6,10 @@ const ASSETS_TO_CACHE = [
   './styles.css',
   './db.js',
   './app.js',
-  './manifest.json'
+  './manifest.json',
+  './admin.html',
+  './admin.js',
+  './adminDb.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -32,27 +35,22 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
+  // Solo se manejan los archivos propios de la app. Las consultas a Supabase
+  // (otro dominio) pasan directo y nunca se guardan en el caché.
+  if (new URL(event.request.url).origin !== self.location.origin) return;
+
+  // Primero la red (así siempre se ve la versión nueva) y, sin internet, el caché.
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request)
-        .then((networkResponse) => {
-          if (
-            networkResponse &&
-            networkResponse.status === 200 &&
-            event.request.url.startsWith(self.location.origin)
-          ) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseClone);
-            });
-          }
-          return networkResponse;
-        })
-        .catch(() => caches.match('./index.html'));
-    })
+    fetch(event.request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          const responseClone = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseClone));
+        }
+        return networkResponse;
+      })
+      .catch(() =>
+        caches.match(event.request).then((cached) => cached || caches.match('./index.html'))
+      )
   );
 });
-

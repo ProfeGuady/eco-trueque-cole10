@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#2E7D32" />
-  <title>Aplicación Eco-Trueque | Colegio N° 10</title>
+  <meta name="description" content="DonAnónimo — Eco-Trueque Escolar: donaciones y pedidos anónimos, con recepción y entrega presencial a cargo de un adulto responsable." />
+  <title>DonAnónimo — Eco-Trueque Escolar | App</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -12,7 +13,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="./index.html" class="brand">
-        <span>⬅️ Eco-Trueque</span>
+        <span>⬅️ DonAnónimo</span>
         <span class="brand-badge">Colegio N° 10</span>
       </a>
       <span id="dbStatusBadge" class="brand-badge" style="background: rgba(255,255,255,0.2);">
@@ -28,13 +29,15 @@
         <div>
           <h2 style="font-size: 1.25rem; color: var(--verde-oscuro);">Catálogo Solidario</h2>
           <p style="font-size: 0.83rem; color: var(--texto-sec);">
-            Donado por alumnos y profes del Colegio N° 10. Todas las donaciones son anónimas.
+            Donado por alumnos y profes del Colegio N° 10. Todas las donaciones son anónimas y se publican cuando un adulto responsable confirma su recepción.
           </p>
         </div>
         <button id="btnAbrirDonar" class="btn btn-primary btn-sm">
-          ➕ Sumar donación
+          ➕ Quiero donar
         </button>
       </div>
+
+      <div class="recepcion-box" id="recepcionCatalogo"></div>
 
       <div class="filters" role="tablist" aria-label="Filtrar por categoría">
         <button class="chip active" data-filter="todos">Todos</button>
@@ -53,6 +56,8 @@
       <div class="privacy-banner">
         🔒 <strong>Garantía de Anonimato:</strong> Ningún compañero ni visitante puede ver quién solicita un útil o prenda. El código de usuario y tu curso se guardan únicamente en la base interna para armar tu bolsa reservada.
       </div>
+
+      <div class="recepcion-box" id="recepcionPedir"></div>
 
       <form id="formPedidoLibre" class="card">
         <div class="form-group">
@@ -258,16 +263,21 @@
     </div>
   </div>
 
-  <!-- MODAL: SUMAR DONACIÓN ANÓNIMA AL CATÁLOGO -->
+  <!-- MODAL: QUIERO DONAR (queda pendiente hasta que un adulto confirme la recepción) -->
   <div id="modalDonar" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal">
       <h3 style="color: var(--verde-oscuro); margin-bottom: 0.35rem;">
-        🌱 Donar al Catálogo (Anónimo)
+        🌱 Quiero donar (anónimo)
       </h3>
-      <p style="font-size: 0.82rem; color: var(--texto-sec); margin-bottom: 0.8rem;">
+      <p style="font-size: 0.82rem; color: var(--texto-sec); margin-bottom: 0.6rem;">
         Doná prendas de uniforme o útiles en buen estado. No se publica quién realiza la donación.
       </p>
+      <div class="recepcion-box" id="recepcionDonar"></div>
       <form id="formDonarItem">
+        <div class="form-group">
+          <label for="donarPunto">Punto de recepción (donde vas a entregarlo):</label>
+          <select id="donarPunto" class="form-control" required></select>
+        </div>
         <div class="form-group">
           <label for="donarCategoria">Categoría:</label>
           <select id="donarCategoria" class="form-control" required>
@@ -295,20 +305,51 @@
             required
           />
         </div>
-        <div class="form-group">
-          <label for="donarStock">Cantidad disponible:</label>
-          <input type="number" id="donarStock" class="form-control" min="1" value="1" required />
+        <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 0.7rem;">
+          <div class="form-group">
+            <label for="donarStock">Cantidad total disponible:</label>
+            <input type="number" id="donarStock" class="form-control" min="1" max="1000" value="1" required />
+          </div>
+          <div class="form-group">
+            <label for="donarLimite">Máximo por persona (opcional):</label>
+            <input type="number" id="donarLimite" class="form-control" min="1" max="50" value="1" />
+          </div>
         </div>
+        <p style="font-size: 0.76rem; color: var(--texto-sec);">
+          El máximo por persona es cuántas unidades puede pedir cada compañero. Si dejás 1, cada uno pide una sola.
+        </p>
+        <a id="waDonar" class="btn btn-outline btn-sm btn-block" style="display:none;margin-top:0.6rem;" target="_blank" rel="noopener">
+          💬 Coordinar entrega por WhatsApp
+        </a>
         <div style="display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 1rem;">
           <button type="button" id="btnCerrarDonar" class="btn btn-outline btn-sm">Cancelar</button>
-          <button type="submit" class="btn btn-primary btn-sm">Guardar donación</button>
+          <button type="submit" class="btn btn-primary btn-sm">Registrar donación</button>
         </div>
       </form>
     </div>
   </div>
 
+  <!-- MODAL: CONFIRMACIÓN (donación registrada o pedido registrado) -->
+  <div id="modalConfirmacion" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confTitulo">
+    <div class="modal">
+      <h3 id="confTitulo" style="color: var(--verde-oscuro); margin-bottom: 0.5rem;"></h3>
+      <p id="confMensaje" style="font-size: 0.92rem; margin-bottom: 0.7rem;"></p>
+      <div class="recepcion-box" id="confRecepcion"></div>
+      <a id="confWhatsapp" class="btn btn-outline btn-sm btn-block" style="display:none;margin-bottom:0.6rem;" target="_blank" rel="noopener">
+        💬 Coordinar entrega por WhatsApp
+      </a>
+      <div style="display: flex; justify-content: flex-end;">
+        <button type="button" id="btnCerrarConfirmacion" class="btn btn-primary btn-sm">Entendido</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Notificación Toast -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <p style="text-align:center;font-size:0.72rem;color:var(--texto-sec);margin:1.5rem 0 0.5rem;">
+    <a href="./admin.html" style="color:inherit;">Administración</a>
+  </p>
 
   <!-- Barra de navegación inferior pensada para celular -->
   <nav class="bottom-nav" aria-label="Navegación principal">

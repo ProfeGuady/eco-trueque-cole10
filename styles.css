@@ -513,3 +513,33 @@ body {
   display: block;
 }
 
+
+
+/* Aviso de recepción presencial (adulto responsable) */
+.recepcion-box {
+  background: var(--naranja-claro);
+  border: 2px solid var(--naranja);
+  border-radius: var(--radio);
+  padding: 0.75rem 0.95rem;
+  font-size: 0.88rem;
+  color: var(--texto);
+  margin: 0.2rem 0 0.9rem;
+}
+.recepcion-portada {
+  font-size: 0.95rem;
+  margin: 1rem 0 1.2rem;
+}
+
+/* Panel de administración */
+.admin-wrap { max-width: 960px; margin: 0 auto; padding: 1.2rem 1rem; }
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.8rem 0; }
+.admin-tabs button { font-family: inherit; }
+.admin-tabs .active { background: var(--verde); color: var(--blanco); }
+.admin-lista { display: grid; gap: 0.7rem; }
+.admin-fila { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.admin-fila .acciones { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.admin-tabla { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.admin-tabla th, .admin-tabla td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--borde); }
+.estado-pill { font-size: 0.72rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--verde-claro); color: var(--verde-oscuro); font-weight: 600; }
+.estado-pill.pend { background: var(--naranja-claro); color: #A85400; }
+.btn-peligro { background: #C62828; color: #fff; border: none; }

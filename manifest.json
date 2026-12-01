@@ -1,7 +1,7 @@
 {
-  "name": "Eco-Trueque Escolar - Colegio N° 10",
-  "short_name": "Eco-Trueque",
-  "description": "Sistema interno y 100% anónimo de trueque solidario, útiles, uniformes y matemática aplicada del Colegio N° 10.",
+  "name": "DonAnónimo — Eco-Trueque Escolar",
+  "short_name": "DonAnónimo",
+  "description": "Donaciones y pedidos 100% anónimos de uniformes, útiles y alimentos del Colegio N° 10. Recepción y entrega presencial a cargo de un adulto responsable.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
