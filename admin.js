@@ -172,12 +172,13 @@ async function vistaPedidos() {
     </p>
     <div class="card" style="overflow-x:auto;">
       <table class="admin-tabla">
-        <thead><tr><th>Artículo</th><th>Código</th><th>Curso</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Artículo</th><th>Cant.</th><th>Código</th><th>Curso</th><th>Estado</th><th></th></tr></thead>
         <tbody>${lista
           .map(
             (s) => `
           <tr>
             <td>${esc(s.item_nombre)}</td>
+            <td>${esc(s.cantidad || 1)}</td>
             <td>${esc(s.usuario_interno)}</td>
             <td>${esc(s.curso)}</td>
             <td><span class="estado-pill ${s.estado === 'entregado' ? '' : 'pend'}">${esc(s.estado)}</span></td>

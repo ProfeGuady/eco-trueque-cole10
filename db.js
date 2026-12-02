@@ -46,7 +46,8 @@
  * funciones registrar_solicitud y sumar_aporte).
  * PASO 3 (opcional): ejecutar supabase-ejemplos.sql (artículos de ejemplo).
  * PASO 4: ejecutar sql-etapa-B.sql (puntos de recepción, estado pendiente/disponible,
- *         límite por persona) y después sql-etapa-C.sql (roles y panel admin).
+ *         límite por persona), después sql-etapa-C.sql (roles y panel admin)
+ *         y por último sql-etapa-D-cantidad.sql (pedir varias unidades).
  * ============================================================================
  */
 
@@ -308,10 +309,11 @@ export async function agregarItemDonado(nuevoItem) {
  * Con Supabase, usa la función registrar_solicitud: guarda el pedido y descuenta
  * el stock en un solo paso, sin que la app pueda leer la tabla de pedidos.
  */
-export async function crearSolicitudAnonima({ item_id, item_nombre, tipo, usuario_interno, curso }) {
+export async function crearSolicitudAnonima({ item_id, item_nombre, tipo, usuario_interno, curso, cantidad }) {
   initLocalSeed();
   const registro = {
     item_id: item_id ? Number(item_id) : null,
+    cantidad: item_id ? Math.min(50, Math.max(1, Number(cantidad) || 1)) : 1,
     item_nombre: item_nombre.trim(),
     tipo: tipo || 'catalogo',
     usuario_interno: usuario_interno.trim(),
@@ -330,7 +332,8 @@ export async function crearSolicitudAnonima({ item_id, item_nombre, tipo, usuari
           p_item_nombre: registro.item_nombre,
           p_tipo: registro.tipo,
           p_usuario_interno: registro.usuario_interno,
-          p_curso: registro.curso
+          p_curso: registro.curso,
+          p_cantidad: registro.cantidad
         }
       });
       return { ok: true };
@@ -339,6 +342,7 @@ export async function crearSolicitudAnonima({ item_id, item_nombre, tipo, usuari
       const detalle = String(e.detalle || '');
       if (detalle.includes('LIMITE_POR_PERSONA')) return { ok: false, motivo: 'limite' };
       if (detalle.includes('ARTICULO_NO_DISPONIBLE')) return { ok: false, motivo: 'no_disponible' };
+      if (detalle.includes('STOCK_INSUFICIENTE')) return { ok: false, motivo: 'stock' };
       console.warn('Guardando solicitud anónima en almacenamiento local:', e.message);
     }
   }
@@ -352,19 +356,20 @@ export async function crearSolicitudAnonima({ item_id, item_nombre, tipo, usuari
 
   if (idx !== -1) {
     const limite = Number(items[idx].limite_por_persona) || 1;
-    const yaPidio = solicitudes.filter(
-      (s) => Number(s.item_id) === registro.item_id && s.usuario_interno === registro.usuario_interno
-    ).length;
+    const yaPidio = solicitudes
+      .filter((s) => Number(s.item_id) === registro.item_id && s.usuario_interno === registro.usuario_interno)
+      .reduce((acc, s) => acc + (Number(s.cantidad) || 1), 0);
     if (items[idx].stock <= 0) return { ok: false, motivo: 'no_disponible' };
-    if (yaPidio >= limite) return { ok: false, motivo: 'limite' };
+    if (yaPidio + registro.cantidad > limite) return { ok: false, motivo: 'limite' };
+    if (items[idx].stock < registro.cantidad) return { ok: false, motivo: 'stock' };
   }
 
   solicitudes.push({ ...registro, id: Date.now() });
   localStorage.setItem(STORAGE_KEYS.SOLICITUDES, JSON.stringify(solicitudes));
 
   if (idx !== -1) {
-    items[idx].stock -= 1;
-    items[idx].entregados = (items[idx].entregados || 0) + 1;
+    items[idx].stock -= registro.cantidad;
+    items[idx].entregados = (items[idx].entregados || 0) + registro.cantidad;
     localStorage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items));
   }
 

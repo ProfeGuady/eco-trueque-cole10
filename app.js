@@ -205,10 +205,18 @@ function poblarSelectSolicitud() {
   `;
 
   select.onchange = () => {
+    const grupoCantidad = document.getElementById('grupoCantidad');
     if (select.value === 'libre') {
       grupoLibre.style.display = 'block';
     } else {
       grupoLibre.style.display = 'none';
+    }
+    const item = cacheItems.find((i) => Number(i.id) === Number(select.value));
+    if (item) {
+      configurarCantidad('pedidoCantidad', 'pedidoCantidadAyuda', item);
+      grupoCantidad.style.display = 'block';
+    } else {
+      grupoCantidad.style.display = 'none';
     }
   };
 }
@@ -364,10 +372,37 @@ function calcularMCD(a, b) {
 /* ==========================================================================
    5. MODALES Y FORMULARIOS
    ========================================================================== */
+// Máximo de unidades que se pueden pedir de una vez (tope por persona y stock).
+function maximoPedible(item) {
+  if (!item) return 1;
+  const limite = Math.max(1, Number(item.limite_por_persona) || 1);
+  return Math.max(1, Math.min(limite, Number(item.stock) || 1));
+}
+
+function configurarCantidad(inputId, ayudaId, item) {
+  const input = document.getElementById(inputId);
+  const ayuda = document.getElementById(ayudaId);
+  if (!input) return;
+  const max = maximoPedible(item);
+  input.max = String(max);
+  input.value = '1';
+  if (ayuda) {
+    ayuda.textContent =
+      max > 1
+        ? `Podés pedir hasta ${max} unidades de este artículo.`
+        : 'De este artículo podés pedir 1 unidad.';
+  }
+}
+
 function abrirModalLoNecesito(id, nombre) {
   const modal = document.getElementById('modalLoNecesito');
   document.getElementById('modalItemId').value = id;
   document.getElementById('modalItemNombre').textContent = `Artículo: ${nombre}`;
+  configurarCantidad(
+    'modalCantidad',
+    'modalCantidadAyuda',
+    cacheItems.find((i) => Number(i.id) === Number(id))
+  );
   modal.classList.add('open');
 }
 
@@ -395,6 +430,7 @@ function configurarModalesYFormularios() {
     const item_nombre = document.getElementById('modalItemNombre').textContent.replace('Artículo: ', '');
     const usuario_interno = document.getElementById('modalUsuario').value;
     const curso = document.getElementById('modalCurso').value;
+    const cantidad = Number(document.getElementById('modalCantidad').value) || 1;
 
     const item = cacheItems.find((i) => Number(i.id) === Number(item_id));
     const resultado = await crearSolicitudAnonima({
@@ -402,7 +438,8 @@ function configurarModalesYFormularios() {
       item_nombre,
       tipo: 'catalogo',
       usuario_interno,
-      curso
+      curso,
+      cantidad
     });
 
     if (!resultado.ok) {
@@ -441,12 +478,14 @@ function configurarModalesYFormularios() {
     const itemElegido = esLibre
       ? null
       : cacheItems.find((i) => Number(i.id) === Number(item_id));
+    const cantidad = esLibre ? 1 : Number(document.getElementById('pedidoCantidad').value) || 1;
     const resultado = await crearSolicitudAnonima({
       item_id,
       item_nombre,
       tipo: esLibre ? 'pedido_libre' : 'catalogo',
       usuario_interno,
-      curso
+      curso,
+      cantidad
     });
 
     if (!resultado.ok) {
@@ -457,6 +496,7 @@ function configurarModalesYFormularios() {
 
     e.target.reset();
     document.getElementById('grupoDetalleLibre').style.display = 'none';
+    document.getElementById('grupoCantidad').style.display = 'none';
     mostrarConfirmacion({
       titulo: '🔒 Pedido anónimo registrado',
       mensaje: 'Tu pedido quedó guardado de forma anónima. Retiralo de forma presencial en el punto indicado.',
@@ -519,6 +559,8 @@ function configurarModalesYFormularios() {
 function avisarProblemaPedido(motivo) {
   if (motivo === 'limite') {
     mostrarToast('Ya alcanzaste el máximo de unidades de este artículo.');
+  } else if (motivo === 'stock') {
+    mostrarToast('No quedan tantas unidades. Pedí menos o actualizá el catálogo.');
   } else if (motivo === 'no_disponible') {
     mostrarToast('Este artículo ya no está disponible.');
   } else {

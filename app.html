@@ -75,6 +75,12 @@
           />
         </div>
 
+        <div class="form-group" id="grupoCantidad" style="display: none;">
+          <label for="pedidoCantidad">¿Cuántas unidades necesitás?</label>
+          <input type="number" id="pedidoCantidad" class="form-control" min="1" value="1" />
+          <p id="pedidoCantidadAyuda" style="font-size:0.76rem;color:var(--texto-sec);margin-top:0.2rem;"></p>
+        </div>
+
         <div class="form-group">
           <label for="pedidoUsuario">Alias o código de alumno (solo para retiro interno):</label>
           <input
@@ -234,6 +240,11 @@
       </div>
       <form id="formModalLoNecesito">
         <input type="hidden" id="modalItemId" />
+        <div class="form-group">
+          <label for="modalCantidad">¿Cuántas unidades necesitás?</label>
+          <input type="number" id="modalCantidad" class="form-control" min="1" value="1" required />
+          <p id="modalCantidadAyuda" style="font-size:0.76rem;color:var(--texto-sec);margin-top:0.2rem;"></p>
+        </div>
         <div class="form-group">
           <label for="modalUsuario">Código/Alias interno del estudiante:</label>
           <input
